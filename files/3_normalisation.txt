@@ -1,0 +1,223 @@
+================================================================
+  UNIVERSITY MANAGEMENT SYSTEM — DATABASE NORMALISATION
+================================================================
+
+Based on the ER Diagram, this document demonstrates how the
+University Management System database satisfies 1NF, 2NF, and 3NF.
+
+----------------------------------------------------------------
+  WHAT IS NORMALISATION?
+----------------------------------------------------------------
+Normalisation is the process of organising a relational database
+to reduce data redundancy and improve data integrity. It involves
+decomposing tables according to a series of "Normal Forms."
+
+Normal Forms covered here:
+  • 1NF  — First Normal Form
+  • 2NF  — Second Normal Form
+  • 3NF  — Third Normal Form
+
+
+================================================================
+  FIRST NORMAL FORM (1NF)
+================================================================
+
+RULE: Every column must contain atomic (indivisible) values, and
+each row must be unique.
+
+── PROBLEM BEFORE 1NF ──────────────────────────────────────────
+
+In the original ER diagram, the STUDENTS entity has a composite
+multi-valued attribute for NAME and a multi-part ADDRESS:
+
+  NAME    → (First_name, Middle_name, Last_name)  [composite]
+  ADDRESS → (Street, City, State, Pincode)         [composite]
+
+And GENDER was listed as a multi-valued attribute (MALE / FEMALE /
+OTHERS), meaning one student could theoretically have multiple
+gender values in an unnormalised table.
+
+Similarly, the BUS entity has a composite DRIVER_NAME attribute
+(First_name, Middle_name, Last_name).
+
+── SOLUTION — 1NF APPLIED ──────────────────────────────────────
+
+All composite attributes are DECOMPOSED into separate atomic columns:
+
+  Table: STUDENTS
+  ┌──────────────┬──────────────┬─────────────┬────────────────┬───────┬─────────┬────────┬─────────┐
+  │ STUDENT_ID   │ FIRST_NAME   │ MIDDLE_NAME │ LAST_NAME      │ EMAIL │ MOBILE  │ STREET │ CITY    │
+  ├──────────────┼──────────────┼─────────────┼────────────────┼───────┼─────────┼────────┼─────────┤
+  │ 1001         │ Aakash       │ Raj         │ Gupta          │  ...  │  ...    │  ...   │ Delhi   │
+  └──────────────┴──────────────┴─────────────┴────────────────┴───────┴─────────┴────────┴─────────┘
+
+  Table: BUS
+  ┌────────┬────────────────────┬──────────────────┬─────────────────┬─────────────────┐
+  │ BUS_NO │ ROUTE              │ DRIVER_FIRSTNAME │ DRIVER_MIDNAME  │ DRIVER_LASTNAME │
+  ├────────┼────────────────────┼──────────────────┼─────────────────┼─────────────────┤
+  │  1     │ Route 1 - City     │ Ramesh           │ Kumar           │ Singh           │
+  └────────┴────────────────────┴──────────────────┴─────────────────┴─────────────────┘
+
+The GENDER column uses an ENUM constraint so only ONE value is
+allowed per row — making it atomic.
+
+MULTI-VALUED RELATIONSHIPS such as STUDENTS ENROLLED IN COURSE
+are resolved by creating a separate junction table (ENROLLMENT)
+instead of storing multiple course IDs in a single column.
+
+  ✅ 1NF ACHIEVED:
+     • No multi-valued columns
+     • No repeating groups
+     • Every field holds a single atomic value
+     • Every table has a primary key
+
+
+================================================================
+  SECOND NORMAL FORM (2NF)
+================================================================
+
+RULE: The table must be in 1NF AND every non-key attribute must be
+FULLY FUNCTIONALLY DEPENDENT on the ENTIRE primary key.
+(Violations occur only when a table has a composite primary key.)
+
+── PROBLEM BEFORE 2NF ──────────────────────────────────────────
+
+Consider a hypothetical unnormalised ENROLLMENT table that also
+stores student and course details:
+
+  ENROLLMENT_UNNORM
+  ┌────────────┬───────────┬──────────────┬──────────────────────┬─────────┐
+  │ STUDENT_ID │ COURSE_ID │ STUDENT_NAME │ COURSE_NAME          │ CREDITS │
+  ├────────────┼───────────┼──────────────┼──────────────────────┼─────────┤
+  │ 1001       │ 101       │ Aakash Gupta │ Data Structures      │   4     │
+  │ 1001       │ 103       │ Aakash Gupta │ Database Management  │   4     │
+  │ 1002       │ 102       │ Bhavna Sharma│ Digital Electronics  │   3     │
+  └────────────┴───────────┴──────────────┴──────────────────────┴─────────┘
+
+  PK = (STUDENT_ID, COURSE_ID)
+
+  PARTIAL DEPENDENCIES detected:
+  • STUDENT_NAME depends only on STUDENT_ID   → partial dependency
+  • COURSE_NAME  depends only on COURSE_ID    → partial dependency
+  • CREDITS      depends only on COURSE_ID    → partial dependency
+
+── SOLUTION — 2NF APPLIED ──────────────────────────────────────
+
+Each partial dependency is moved to its own table:
+
+  Table: STUDENTS   → stores STUDENT_NAME (and all student info)
+  Table: COURSE     → stores COURSE_NAME, CREDITS (and all course info)
+  Table: ENROLLMENT → stores only the relationship (STUDENT_ID, COURSE_ID)
+
+  ENROLLMENT (after 2NF)
+  ┌────────────┬───────────┐
+  │ STUDENT_ID │ COURSE_ID │
+  ├────────────┼───────────┤
+  │ 1001       │ 101       │
+  │ 1001       │ 103       │
+  └────────────┴───────────┘
+
+Similarly, ATTENDANCE has composite PK = (STUDENT_ID, COURSE_ID, DATE):
+  • STATUS depends on the FULL combination of (STUDENT_ID, COURSE_ID, DATE)
+  → No partial dependency. ✅ Already in 2NF.
+
+  ✅ 2NF ACHIEVED:
+     • All non-key attributes are fully dependent on the entire primary key
+     • No partial dependencies remain in any table
+
+
+================================================================
+  THIRD NORMAL FORM (3NF)
+================================================================
+
+RULE: The table must be in 2NF AND no non-key attribute should
+TRANSITIVELY DEPEND on the primary key through another non-key
+attribute.
+
+── PROBLEM BEFORE 3NF ──────────────────────────────────────────
+
+Consider a hypothetical STUDENTS table that also stored hostel
+info directly:
+
+  STUDENTS_UNNORM
+  ┌────────────┬──────────┬─────────┬───────────────┬────────────────┐
+  │ STUDENT_ID │ ROOM_NO  │ BLOCK   │ CAPACITY      │ HOSTEL_NAME    │
+  ├────────────┼──────────┼─────────┼───────────────┼────────────────┤
+  │ 1001       │ 101      │ A       │ 3             │ Boys Hostel A  │
+  │ 1003       │ 102      │ A       │ 3             │ Boys Hostel A  │
+  └────────────┴──────────┴─────────┴───────────────┴────────────────┘
+
+  TRANSITIVE DEPENDENCIES detected:
+  • STUDENT_ID → ROOM_NO → BLOCK, CAPACITY, HOSTEL_NAME
+    (BLOCK and CAPACITY depend on ROOM_NO, not directly on STUDENT_ID)
+  • ROOM_NO → HOSTEL_NAME
+    (HOSTEL_NAME depends on ROOM_NO which is a non-key)
+
+── SOLUTION — 3NF APPLIED ──────────────────────────────────────
+
+The transitive dependencies are eliminated by splitting into
+separate tables:
+
+  Table: STUDENTS  → STUDENT_ID, ..., ROOM_NO (FK), BUS_NO (FK)
+  Table: ROOMS     → ROOM_NO (PK), BLOCK, CAPACITY, HOSTEL_ID (FK)
+  Table: HOSTEL    → HOSTEL_ID (PK), HOSTEL_NAME
+
+  Now:
+    STUDENT_ID → ROOM_NO    (direct FK reference)
+    ROOM_NO    → BLOCK, CAPACITY, HOSTEL_ID    (in ROOMS table)
+    HOSTEL_ID  → HOSTEL_NAME                   (in HOSTEL table)
+
+Similar reasoning applies to COURSE:
+  Hypothetical: COURSE contains DEPT_NAME
+    COURSE_ID → DEPT_ID → DEPT_NAME   → transitive dependency
+
+  Solution: COURSE stores DEPT_ID (FK), DEPARTMENT stores DEPT_NAME.
+
+  ✅ 3NF ACHIEVED:
+     • No transitive dependencies remain
+     • Every non-key attribute depends ONLY on the primary key
+
+
+================================================================
+  FINAL NORMALISED SCHEMA SUMMARY
+================================================================
+
+  Table               PK                  Key Foreign Keys
+  ─────────────────── ─────────────────── ────────────────────────────
+  DEPARTMENT          DEPT_ID             —
+  FACULTY             FACULTY_ID          DEPT_ID → DEPARTMENT
+  COURSE              COURSE_ID           FACULTY_ID → FACULTY
+                                          DEPT_ID    → DEPARTMENT
+  HOSTEL              HOSTEL_ID           —
+  ROOMS               ROOM_NO             HOSTEL_ID  → HOSTEL
+  BUS                 BUS_NO              —
+  STUDENTS            STUDENT_ID          ROOM_NO    → ROOMS
+                                          BUS_NO     → BUS
+  FEES                FEE_ID              STUDENT_ID → STUDENTS
+  ENROLLMENT          (STUDENT_ID,        STUDENT_ID → STUDENTS
+                       COURSE_ID)         COURSE_ID  → COURSE
+  ATTENDANCE          (STUDENT_ID,        STUDENT_ID → STUDENTS
+                       COURSE_ID, DATE)   COURSE_ID  → COURSE
+
+
+================================================================
+  BENEFITS ACHIEVED THROUGH NORMALISATION
+================================================================
+
+  ✔ No Data Redundancy
+    Student names and course names are stored only once.
+
+  ✔ Data Integrity
+    Foreign key constraints ensure orphan records cannot exist.
+
+  ✔ Easier Updates
+    Changing a hostel name requires updating only HOSTEL table.
+
+  ✔ Reduced Anomalies
+    • INSERT anomaly: Can add a room without needing a student.
+    • DELETE anomaly: Deleting a student does not destroy hostel data.
+    • UPDATE anomaly: Changing a course name updates one row only.
+
+================================================================
+  END OF NORMALISATION DOCUMENT
+================================================================
